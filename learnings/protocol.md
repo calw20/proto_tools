@@ -16,7 +16,7 @@ Can be in any order; Pre + BPS 1 + BPS 2 // Pre + BPS 1 // Pre + BPS 2
 > 2 Bytes per number (16 bits)
 
 1. 0x0000: Always (0) for learned codes
-2. 0xaaaa: Int Frequancy Multiplyer -- Carrier Freq (kHz) = 1000000/(N * .241246)
+2. 0xaaaa: Int Frequancy Multiplyer -- Carrier Freq (Hz) = 1000000/(N * .241246)
    - Example: N = 103 (0x67)
    - Freq = 1000000 / (103 * .241246) = 40,244
    - Roughly 40,000 (within 10% tol) 

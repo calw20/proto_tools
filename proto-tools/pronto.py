@@ -4,7 +4,7 @@
 from collections.abc import Iterable
 
 # This will give values in BASE10!!
-def chunk_code(code: str | Iterable[str] | Iterable[int]) -> tuple[int, ...]:
+def chunk_code(code: str | Iterable[str] | Iterable[int] | Iterable[BurstPair]) -> tuple[int, ...]:
 
     # Force code to be an iterable of ints 
     if isinstance(code, str):
@@ -13,8 +13,16 @@ def chunk_code(code: str | Iterable[str] | Iterable[int]) -> tuple[int, ...]:
     # Convert all values into ints
     chunked_code: list[int] = []
     for chunk in code:
-        if not isinstance(chunk, int):
+        
+        if isinstance(chunk, BurstPair):
+            on, off = chunk.raw_code
+            chunked_code.append(on)
+            chunked_code.append(off)
+            continue
+
+        elif not isinstance(chunk, int):
             chunk = int(chunk, base=16)
+        
 
         chunked_code.append(chunk)
 
@@ -22,25 +30,101 @@ def chunk_code(code: str | Iterable[str] | Iterable[int]) -> tuple[int, ...]:
 
     
 
+
 class ProntoCode:
     def __init__(self, code: str | Iterable[str] | Iterable[int]) -> None:
-        pass
+        self.__raw_code: tuple[int, ...] = chunk_code(code)
+        assert len(self.__raw_code) >= 4 and len(self.__raw_code) % 2 == 0, "Code must be longer then the preamble and a multiple of 2!"
+
+        self.__preamble = Preamble(self.__raw_code[:4])
+
+        pre_offset  = len(self.__preamble) 
+        bps1_offset = pre_offset + self.__preamble.bps1_len * 2
+        bps2_offset = bps1_offset + self.__preamble.bps2_len * 2
+
+        self.__bps1 = BurstPairSequence(self.__raw_code[pre_offset:bps1_offset])
+        self.__bps2 = BurstPairSequence(self.__raw_code[bps1_offset:bps2_offset])
+
+        assert len(self.__preamble) + len(self.__bps1)*2 + len(self.__bps2)*2 == len(self.__raw_code), f"Must have same shape!! {len(self.__preamble)} + {len(self.__bps1)}*2 + {len(self.__bps2)}*2 != {len(self.__raw_code)}"
+
+    def __getitem__(self, index) -> int:
+        return self.__raw_code[index]
+    
+    def __str__(self) -> str:
+        out_str = ""
+        
+        for c in self.__raw_code:
+            out_str += f"{c:#06x} "
+
+        return out_str[:-1]
+    
+    def __repr__(self) -> str:
+        out_str = ""
+
+        out_str +=  "ProntoCode("
+        out_str += f"Preamble={self.preamble.__repr__()}"
+        out_str += f", BurstPairSequence_1={self.bps1.__repr__()}"
+        out_str += f", BurstPairSequence_2={self.bps2.__repr__()}"
+        out_str += f", raw=[{self.__str__()}]"
+        out_str += f")"
+
+        return out_str
+    
+    @property
+    def raw_code(self) -> tuple[int, ...]:
+        return self.__raw_code
+    
+    # Preamble & Data
+    @property
+    def preamble(self) -> Preamble:
+        return self.__preamble
+
+    @property
+    def bps1(self) -> BurstPairSequence:
+        return self.__bps1
+
+    @property
+    def bps2(self) -> BurstPairSequence:
+        return self.__bps2
+
+
+    # Preamble Data
+    @property
+    def carrier_freq(self) -> int:
+        return self.preamble.calc_carrier_freq(False)
+    
+    @property
+    def carrier_freq_khz(self) -> int:
+        return self.preamble.calc_carrier_freq(True)
+    
+    @property
+    def bps1_len(self) -> int:
+        return self.preamble.bps1_len
+    
+    @property
+    def bps2_len(self) -> int:
+        return self.preamble.bps2_len
+
+
 
 class Preamble:
     def __init__(self, code: str | Iterable[str] | Iterable[int]) -> None:
-        self._raw_code: tuple[int, int, int, int] = chunk_code(code) # pyright: ignore[reportAttributeAccessIssue]
-        assert len(self._raw_code) == 4, "Preamble can only be 4 bytes!"
+        self.__raw_code: tuple[int, int, int, int] = chunk_code(code) # pyright: ignore[reportAttributeAccessIssue]
+        assert len(self.__raw_code) == 4, "Preamble can only be 4 bytes (4 ints)!"
 
-        if self._raw_code[0] != 0:
+        if self.__raw_code[0] != 0:
             print(f"Abnormal Code: Preamble starts with {self.start_word:#06x}")
     
     def __getitem__(self, index) -> int:
-        return self._raw_code[index]
+        return self.__raw_code[index]
+
+    def __len__(self) -> int:
+        return 4
 
     def __str__(self) -> str:
         out_str = ""
         
-        for c in self._raw_code:
+        for c in self.__raw_code:
             out_str += f"{c:#06x} "
 
         return out_str[:-1]
@@ -49,10 +133,10 @@ class Preamble:
         out_str = ""
 
         out_str +=  "Preamble("
-        out_str += f"start_word={self.start_word:#06x}"
-        out_str += f", carrier_freq={self.carrier_freq:#06x}"
-        out_str += f", bps1_len={self.bps1_len:#06x}"
-        out_str += f", bps2_len={self.bps2_len:#06x}"
+        out_str += f"start_word={self.start_word}"
+        out_str += f", carrier_freq={self.carrier_freq}"
+        out_str += f", bps1_len={self.bps1_len}"
+        out_str += f", bps2_len={self.bps2_len}"
         out_str += f", raw=[{self.__str__()}]"
         out_str += f")"
 
@@ -60,36 +144,63 @@ class Preamble:
 
     @property
     def raw_code(self) -> tuple[int, int, int, int]:
-        return self._raw_code
+        return self.__raw_code
 
     @property
     def start_word(self) -> int:
-        return self._raw_code[0]
+        return self.__raw_code[0]
     
+    @property
+    def carrier_freq_multiple(self) -> int:
+        return self.__raw_code[1]
+
+    def calc_carrier_freq(self, in_khz: bool = False) -> int: # Hz
+        carrier_freq = 1000000 / (self.carrier_freq_multiple * .241246)
+        
+        if in_khz:
+            carrier_freq /= 1_000
+
+        return int(carrier_freq)
+
     @property
     def carrier_freq(self) -> int:
-        return self._raw_code[1]
+        return self.calc_carrier_freq(False)
     
     @property
+    def carrier_freq_khz(self) -> int:
+        return self.calc_carrier_freq(True)
+
+    @property
     def bps1_len(self) -> int:
-        return self._raw_code[2]
+        return self.__raw_code[2]
     
     @property
     def bps2_len(self) -> int:
-        return self._raw_code[3]
+        return self.__raw_code[3]
+    
+    @property
+    def data_len(self) -> int:
+        return self.bps1_len + self.bps2_len
 
-class ProntoBurstPair:
-    def __init__(self, code: str | Iterable[str] | Iterable[int]) -> None:
-        self._raw_code: tuple[int, int] = chunk_code(code) # pyright: ignore[reportAttributeAccessIssue]
-        assert len(self._raw_code) == 2, "Burst Pair can only be 4 bytes!"
+class BurstPair:
+    def __init__(self, code: str | Iterable[str] | Iterable[int] | None = None, 
+                 on: int | None = None, off: int | None = None) -> None:
+        
+        if code is not None:
+            self.__raw_code: tuple[int, int] = chunk_code(code) # pyright: ignore[reportAttributeAccessIssue]
+            assert len(self.__raw_code) == 2, "Burst Pair can only be 2 bytes (2 ints)!"
+        elif on is not None and off is not None:
+            self.__raw_code: tuple[int, int] = (on, off)
+        else:
+            raise ValueError("Invalid Arguments!")
 
     def __getitem__(self, index) -> int:
-        return self._raw_code[index]
+        return self.__raw_code[index]
 
     def __str__(self) -> str:
         out_str = ""
         
-        for c in self._raw_code:
+        for c in self.__raw_code:
             out_str += f"{c:#06x} "
 
         return out_str[:-1]
@@ -97,9 +208,9 @@ class ProntoBurstPair:
     def __repr__(self) -> str:
         out_str = ""
 
-        out_str +=  "Preamble("
-        out_str += f"on_time={self.on_time:#06x}"
-        out_str += f", off_time={self.off_time:#06x}"
+        out_str +=  "BurstPair("
+        out_str += f"on_time={self.on_time}"
+        out_str += f", off_time={self.off_time}"
         out_str += f", raw=[{self.__str__()}]"
         out_str += f")"
 
@@ -107,22 +218,82 @@ class ProntoBurstPair:
     
     @property
     def raw_code(self) -> tuple[int, int]:
-        return self._raw_code
+        return self.__raw_code
     
     @property
     def on_time(self) -> int:
-        return self._raw_code[0]
+        return self.__raw_code[0]
     
     @property
     def off_time(self) -> int:
-        return self._raw_code[1]
+        return self.__raw_code[1]
 
 class BurstPairSequence:
-    pass
+    def __init__(self, code: str | Iterable[str] | Iterable[int] | Iterable[BurstPair]) -> None:
+        self.__raw_code: tuple[int, ...] = chunk_code(code)
+        assert len(self.__raw_code) % 2 == 0, "Must have an even number of Bytes!"
 
+        self.__pairs: list[BurstPair] = []
+        for i in range(0, len(self.__raw_code), 2):
+            self.__pairs.append(BurstPair(
+                                    on=self.__raw_code[i], 
+                                    off=self.__raw_code[i+1]
+                                )
+                            )
+
+    def __getitem__(self, index) -> int:
+        return self.__raw_code[index]
+
+    def __len__(self) -> int:
+        return len(self.pairs)
+
+    def __str__(self) -> str:
+        out_str = ""
+        
+        for c in self.__raw_code:
+            out_str += f"{c:#06x} "
+
+        return out_str[:-1]
+
+    def __repr__(self) -> str:
+        out_str = ""
+
+        out_str +=  "BurstPairSequence("
+        out_str += f"len={self.__len__()}"
+        
+        out_str +=  ", pairs=("
+        for pair in self.pairs:
+            out_str += f"{pair.__repr__()}, "
+        out_str = out_str[:-2]    
+        
+        out_str +=  ")"        
+        out_str += f", raw=[{self.__str__()}]"
+        out_str += f")"
+
+        return out_str
+    
+    @property
+    def raw_code(self) -> tuple[int, ...]:
+        return self.__raw_code
+    
+    @property
+    def pairs(self) -> tuple[BurstPair, ...]:
+        return tuple(self.__pairs)
+    
 
 if __name__ == "__main__":
     code1 = "0000 0067 0000 0015 0060 0018 0018 0018 0030 0018 0030 0018 0030 0018 0018 0018 0030 0018 0018 0018 0018 0018 0030 0018 0018 0018 0030 0018 0030 0018 0030 0018 0018 0018 0018 0018 0030 0018 0018 0018 0018 0018 0030 0018 0018 03f6"
     
     foo = Preamble(chunk_code(code1)[:4])
-    print(foo)
+    print(foo.carrier_freq)
+    print(foo.carrier_freq_khz)
+    
+    bar = BurstPair(chunk_code(code1)[4:6])
+    print(bar)
+    
+    baz = BurstPairSequence(chunk_code(code1)[4:])
+    print(baz)
+
+    bingo = ProntoCode(code1)
+    print(bingo)
+    pass
