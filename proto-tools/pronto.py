@@ -28,8 +28,6 @@ def chunk_code(code: str | Iterable[str] | Iterable[int] | Iterable[BurstPair]) 
 
     return tuple(chunked_code)
 
-    
-
 
 class ProntoCode:
     def __init__(self, code: str | Iterable[str] | Iterable[int]) -> None:
@@ -104,8 +102,6 @@ class ProntoCode:
     @property
     def bps2_len(self) -> int:
         return self.preamble.bps2_len
-
-
 
 class Preamble:
     def __init__(self, code: str | Iterable[str] | Iterable[int]) -> None:
@@ -282,18 +278,19 @@ class BurstPairSequence:
     
 
 if __name__ == "__main__":
+    # Sony Power On Code
     code1 = "0000 0067 0000 0015 0060 0018 0018 0018 0030 0018 0030 0018 0030 0018 0018 0018 0030 0018 0018 0018 0018 0018 0030 0018 0018 0018 0030 0018 0030 0018 0030 0018 0018 0018 0018 0018 0030 0018 0018 0018 0018 0018 0030 0018 0018 03f6"
     
-    foo = Preamble(chunk_code(code1)[:4])
-    print(foo.carrier_freq)
-    print(foo.carrier_freq_khz)
+    preamble_test = Preamble(chunk_code(code1)[:4])
+    print(preamble_test.carrier_freq)
+    print(preamble_test.carrier_freq_khz)
     
-    bar = BurstPair(chunk_code(code1)[4:6])
-    print(bar)
+    burstpair_test = BurstPair(chunk_code(code1)[4:6])
+    print(burstpair_test)
     
-    baz = BurstPairSequence(chunk_code(code1)[4:])
-    print(baz)
+    bp_seq_test = BurstPairSequence(chunk_code(code1)[4:])
+    print(bp_seq_test)
 
-    bingo = ProntoCode(code1)
-    print(bingo)
+    full_code_test = ProntoCode(code1)
+    print(full_code_test)
     pass
