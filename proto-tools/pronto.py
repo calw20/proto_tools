@@ -78,10 +78,46 @@ class Preamble:
     def bps2_len(self) -> int:
         return self._raw_code[3]
 
-class BurstPairSequence:
-    pass
-
 class ProntoBurstPair:
+    def __init__(self, code: str | Iterable[str] | Iterable[int]) -> None:
+        self._raw_code: tuple[int, int] = chunk_code(code) # pyright: ignore[reportAttributeAccessIssue]
+        assert len(self._raw_code) == 2, "Burst Pair can only be 4 bytes!"
+
+    def __getitem__(self, index) -> int:
+        return self._raw_code[index]
+
+    def __str__(self) -> str:
+        out_str = ""
+        
+        for c in self._raw_code:
+            out_str += f"{c:#06x} "
+
+        return out_str[:-1]
+
+    def __repr__(self) -> str:
+        out_str = ""
+
+        out_str +=  "Preamble("
+        out_str += f"on_time={self.on_time:#06x}"
+        out_str += f", off_time={self.off_time:#06x}"
+        out_str += f", raw=[{self.__str__()}]"
+        out_str += f")"
+
+        return out_str
+    
+    @property
+    def raw_code(self) -> tuple[int, int]:
+        return self._raw_code
+    
+    @property
+    def on_time(self) -> int:
+        return self._raw_code[0]
+    
+    @property
+    def off_time(self) -> int:
+        return self._raw_code[1]
+
+class BurstPairSequence:
     pass
 
 
