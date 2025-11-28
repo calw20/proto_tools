@@ -2,7 +2,7 @@
 # Based on; https://www.remotecentral.com/features/irdisp1.htm
 
 from collections.abc import Iterable
-from typing import Literal, Optional, Type
+from typing import Any, Literal, Optional, Type
 
 from math import isclose
 
@@ -306,6 +306,9 @@ class BurstPairSequence:
 
         return out_str
 
+    def protocol_decode(self) -> Any:
+        raise NotImplementedError
+
     @classmethod
     def encode(cls, bits_in: str | Iterable[int]):
         data: list[BurstPair] = []
@@ -332,6 +335,10 @@ class BurstPairSequence:
             data.append(cls.LEAD_OUT_BP.encode(0))
 
         return cls(data)
+
+    @classmethod
+    def protocol_encode(self, data_in: Any):
+        raise NotImplementedError
 
     def __getitem__(self, index) -> int:
         return self.__raw_code[index]
