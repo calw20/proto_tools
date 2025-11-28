@@ -2,6 +2,9 @@
 # Based on; https://www.remotecentral.com/features/irdisp1.htm
 
 from collections.abc import Iterable
+from typing import Literal, Optional
+
+from math import isclose
 
 # This will give values in BASE10!!
 def chunk_code(code: str | Iterable[str] | Iterable[int] | Iterable[BurstPair]) -> tuple[int, ...]:
@@ -179,9 +182,19 @@ class Preamble:
         return self.bps1_len + self.bps2_len
 
 class BurstPair:
-    def __init__(self, code: str | Iterable[str] | Iterable[int] | None = None, 
-                 on: int | None = None, off: int | None = None) -> None:
+    ZERO_BURST = (0, 0)
+    ONE_BURST  = (0, 0)
+    LEAD_BURST = False
+    TOLERANCE  = 0.1 # dec percent, default 10%
         
+    def __init__(self, 
+                 code: Optional[str | Iterable[str] | Iterable[int]] = None, *, 
+                 on: Optional[int] = None, off: Optional[int] = None,
+                 one_burst: Optional[tuple[int, int]] = None,
+                 zero_burst: Optional[tuple[int, int]] = None,
+                 lead_burst: bool = False, tolerance: Optional[float] = None 
+                 ) -> None:
+
         if code is not None:
             self.__raw_code: tuple[int, int] = chunk_code(code) # pyright: ignore[reportAttributeAccessIssue]
             assert len(self.__raw_code) == 2, "Burst Pair can only be 2 bytes (2 ints)!"
@@ -189,6 +202,44 @@ class BurstPair:
             self.__raw_code: tuple[int, int] = (on, off)
         else:
             raise ValueError("Invalid Arguments!")
+        
+        self.__tolerance  = tolerance if tolerance else self.TOLERANCE
+        self.__lead_burst = lead_burst if lead_burst is not None else self.LEAD_BURST
+        self.__one_burst  = one_burst if one_burst else self.ONE_BURST
+        self.__zero_burst = zero_burst if zero_burst else self.ZERO_BURST
+
+    def decode(self) -> Literal[0, 1] | None:
+        if isclose(self.on_time, self.__one_burst[0], rel_tol=self.tolerance) \
+            and isclose(self.off_time, self.__one_burst[1], rel_tol=self.tolerance):
+            return 1
+        
+        elif isclose(self.on_time, self.__zero_burst[0], rel_tol=self.tolerance) \
+            and isclose(self.off_time, self.__zero_burst[1], rel_tol=self.tolerance):
+            return 0
+
+        else:
+            return None
+    
+    @property
+    def lead_time(self) -> bool:
+        return self.__lead_burst
+
+    @property
+    def tolerance(self) -> float:
+        return self.__tolerance
+
+    @property
+    def raw_code(self) -> tuple[int, int]:
+        return self.__raw_code
+    
+    @property
+    def on_time(self) -> int:
+        return self.__raw_code[0]
+    
+    @property
+    def off_time(self) -> int:
+        return self.__raw_code[1]
+
 
     def __getitem__(self, index) -> int:
         return self.__raw_code[index]
@@ -211,18 +262,6 @@ class BurstPair:
         out_str += f")"
 
         return out_str
-    
-    @property
-    def raw_code(self) -> tuple[int, int]:
-        return self.__raw_code
-    
-    @property
-    def on_time(self) -> int:
-        return self.__raw_code[0]
-    
-    @property
-    def off_time(self) -> int:
-        return self.__raw_code[1]
 
 class BurstPairSequence:
     def __init__(self, code: str | Iterable[str] | Iterable[int] | Iterable[BurstPair]) -> None:
