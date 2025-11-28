@@ -182,8 +182,8 @@ class Preamble:
         return self.bps1_len + self.bps2_len
 
 class BurstPair:
-    ZERO_BURST = (0, 0)
-    ONE_BURST  = (0, 0)
+    ONE_BURST  = (0, 0) # This is Lead-In when lead_burst is True
+    ZERO_BURST = (0, 0) # This is Lead-Out when lead_burst is True
     LEAD_BURST = False
     TOLERANCE  = 0.1 # dec percent, default 10%
         
@@ -220,6 +220,10 @@ class BurstPair:
         else:
             return None
     
+    @classmethod
+    def encode(cls, bit: Literal[0, 1]):
+        return cls(cls.ONE_BURST if bit else cls.ZERO_BURST)
+
     @property
     def lead_time(self) -> bool:
         return self.__lead_burst
