@@ -2,7 +2,7 @@
 # Based on; https://www.remotecentral.com/features/irdisp1.htm
 
 from collections.abc import Iterable
-from typing import Literal, Optional
+from typing import Literal, Optional, Type
 
 from math import isclose
 
@@ -268,17 +268,70 @@ class BurstPair:
         return out_str
 
 class BurstPairSequence:
+    BIT_BP: Type[BurstPair] = BurstPair
+    LEAD_IN_BP:  Optional[Type[BurstPair]] = None
+    LEAD_OUT_BP: Optional[Type[BurstPair]] = None
+
     def __init__(self, code: str | Iterable[str] | Iterable[int] | Iterable[BurstPair]) -> None:
         self.__raw_code: tuple[int, ...] = chunk_code(code)
         assert len(self.__raw_code) % 2 == 0, "Must have an even number of Bytes!"
 
         self.__pairs: list[BurstPair] = []
         for i in range(0, len(self.__raw_code), 2):
-            self.__pairs.append(BurstPair(
-                                    on=self.__raw_code[i], 
-                                    off=self.__raw_code[i+1]
-                                )
-                            )
+            if i == 0 and self.LEAD_IN_BP is not None:
+                pair = self.LEAD_IN_BP(
+                            on=self.__raw_code[i], 
+                            off=self.__raw_code[i+1]
+                        )
+            else:
+                pair = self.BIT_BP(
+                            on=self.__raw_code[i], 
+                            off=self.__raw_code[i+1]
+                        )
+            
+            self.__pairs.append(pair)
+
+        if self.LEAD_OUT_BP is not None:
+            self.__pairs[-1] = self.LEAD_OUT_BP(
+                            on=self.__raw_code[-2], 
+                            off=self.__raw_code[-1]
+                        )
+
+    def decode(self) -> str:
+        out_str = ""
+        
+        for p in self.pairs:
+            if not p.lead_time: # Ignore lead in/out bursts
+                out_str += f"{p.decode()}"
+
+        return out_str
+
+    @classmethod
+    def encode(cls, bits_in: str | Iterable[int]):
+        data: list[BurstPair] = []
+
+        data_in: list[Literal[0, 1]] = []
+        if isinstance(bits_in, str):
+            for c in bits_in:
+                if c == " ": continue
+                assert c == "0" or c == "1", "String can only contain 0, 1 or space (` `)"
+                data_in.append(int(c)) # pyright: ignore[reportArgumentType]
+        else:
+            for c in bits_in:
+                assert c == 0 or c == 1, "Iterable[int] can only contain 0 or 1"
+                data_in.append(c) # pyright: ignore[reportArgumentType]
+
+        # Build the list
+        if cls.LEAD_IN_BP is not None:
+            data.append(cls.LEAD_IN_BP.encode(1))
+        
+        for bit in data_in:
+            data.append(cls.BIT_BP.encode(bit))
+
+        if cls.LEAD_OUT_BP is not None:
+            data.append(cls.LEAD_OUT_BP.encode(0))
+
+        return cls(data)
 
     def __getitem__(self, index) -> int:
         return self.__raw_code[index]
