@@ -33,13 +33,46 @@ def chunk_code(code: str | Iterable[str] | Iterable[int] | Iterable[BurstPair]) 
 
 
 class Preamble:
-    def __init__(self, code: str | Iterable[str] | Iterable[int]) -> None:
+    def __init__(self, code: Optional[str | Iterable[str] | Iterable[int]] = None,
+                 carrier_freq_mult: Optional[int] = None, 
+                 bps1_len: Optional[int] = None, bps2_len: Optional[int] = None
+                 ) -> None:
+        
+        if code is not None:
+            self.__build_preamble(code)
+        elif carrier_freq_mult is not None \
+            and bps1_len is not None and bps2_len is not None:
+            
+            self.__raw_code: tuple[int, int, int, int] = (
+                    0, carrier_freq_mult, 
+                    bps1_len, bps2_len
+                )
+        else:
+            raise ValueError("Incorrect Prams")
+
+    def __build_preamble(self, code: str | Iterable[str] | Iterable[int]):
         self.__raw_code: tuple[int, int, int, int] = chunk_code(code) # pyright: ignore[reportAttributeAccessIssue]
         assert len(self.__raw_code) == 4, "Preamble can only be 4 bytes (4 ints)!"
 
         if self.__raw_code[0] != 0:
             print(f"Abnormal Code: Preamble starts with {self.start_word:#06x}")
+
+    @staticmethod
+    def calc_carrier_freq_mult(carrier_freq: float) -> int:
+        freq_mult = carrier_freq / .241246
+        freq_mult *= 1000000
+
+        return int(freq_mult)
     
+    @staticmethod
+    def carrier_freq_from_mult(carrier_freq_multiple: int, in_khz: bool = False) -> int: # Hz
+        carrier_freq = 1000000 / (carrier_freq_multiple * .241246)
+        
+        if in_khz:
+            carrier_freq /= 1_000
+
+        return int(carrier_freq)
+
     def __getitem__(self, index) -> int:
         return self.__raw_code[index]
 
@@ -80,12 +113,7 @@ class Preamble:
         return self.__raw_code[1]
 
     def calc_carrier_freq(self, in_khz: bool = False) -> int: # Hz
-        carrier_freq = 1000000 / (self.carrier_freq_multiple * .241246)
-        
-        if in_khz:
-            carrier_freq /= 1_000
-
-        return int(carrier_freq)
+        return self.carrier_freq_from_mult(self.carrier_freq_multiple, in_khz)
 
     @property
     def carrier_freq(self) -> int:
@@ -348,26 +376,60 @@ class BurstPairSequence:
     def pairs(self) -> tuple[BurstPair, ...]:
         return tuple(self.__pairs)
 
+# TODO Refactor to allow encoding
 class ProntoCode:
     BP_SEQ: Type[BurstPairSequence] = BurstPairSequence
-    def __init__(self, code: str | Iterable[str] | Iterable[int],
-                 bp_sequence: Optional[Type[BurstPairSequence]] = None
+    def __init__(self, code: str | Iterable[str] | Iterable[int] | None = None,
+                 bp_sequence: Optional[Type[BurstPairSequence]] = None, *,
+                 
+                 carrier_freq_mult: Optional[int] = None, 
+                 bps1: Optional[BurstPairSequence] = None, 
+                 bps2: Optional[BurstPairSequence] = None
                  ) -> None:
-        self.__raw_code: tuple[int, ...] = chunk_code(code)
-        assert len(self.__raw_code) >= 4 and len(self.__raw_code) % 2 == 0, "Code must be longer then the preamble and a multiple of 2!"
 
         self.__bp_seq = bp_sequence if bp_sequence else self.BP_SEQ
 
-        self.__preamble = Preamble(self.__raw_code[:4])
+        if code is not None:
+            self.__raw_code: tuple[int, ...] = chunk_code(code)
+            assert len(self.__raw_code) >= 4 and len(self.__raw_code) % 2 == 0, "Code must be longer then the preamble and a multiple of 2!"
 
-        pre_offset  = len(self.__preamble) 
-        bps1_offset = pre_offset + self.__preamble.bps1_len * 2
-        bps2_offset = bps1_offset + self.__preamble.bps2_len * 2
+            self.__preamble = Preamble(self.__raw_code[:4])
 
-        self.__bps1 = self.__bp_seq(self.__raw_code[pre_offset:bps1_offset])
-        self.__bps2 = self.__bp_seq(self.__raw_code[bps1_offset:bps2_offset])
+            pre_offset  = len(self.__preamble) 
+            bps1_offset = pre_offset + self.__preamble.bps1_len * 2
+            bps2_offset = bps1_offset + self.__preamble.bps2_len * 2
 
-        assert len(self.__preamble) + len(self.__bps1)*2 + len(self.__bps2)*2 == len(self.__raw_code), f"Must have same shape!! {len(self.__preamble)} + {len(self.__bps1)}*2 + {len(self.__bps2)}*2 != {len(self.__raw_code)}"
+            self.__bps1 = self.__bp_seq(self.__raw_code[pre_offset:bps1_offset])
+            self.__bps2 = self.__bp_seq(self.__raw_code[bps1_offset:bps2_offset])
+
+            assert len(self.__preamble) + len(self.__bps1)*2 + len(self.__bps2)*2 == len(self.__raw_code), f"Must have same shape!! {len(self.__preamble)} + {len(self.__bps1)}*2 + {len(self.__bps2)}*2 != {len(self.__raw_code)}"
+        
+        elif carrier_freq_mult is not None \
+            and bps1 is not None and bps2 is not None:
+            
+            self.__preamble = Preamble(
+                carrier_freq_mult = carrier_freq_mult,
+                bps1_len = len(bps1),
+                bps2_len = len(bps2)
+            )
+
+            pre_offset  = len(self.__preamble) 
+            bps1_offset = pre_offset + self.__preamble.bps1_len * 2
+            bps2_offset = bps1_offset + self.__preamble.bps2_len * 2
+    
+            self.__bps1 = bps1
+            self.__bps2 = bps2
+
+            self.__raw_code = self.__preamble.raw_code + \
+                                self.bps1.raw_code + self.bps2.raw_code
+
+    def encode(self) -> str:
+        out_str = ""
+
+        for c in self.raw_code:
+            out_str += f"{c:0<4X} "
+
+        return out_str[:-1]
 
     def __getitem__(self, index) -> int:
         return self.__raw_code[index]
@@ -411,6 +473,10 @@ class ProntoCode:
 
 
     # Preamble Data
+    @property
+    def carrier_freq_mult(self) -> int:
+        return self.preamble.carrier_freq_multiple
+    
     @property
     def carrier_freq(self) -> int:
         return self.preamble.calc_carrier_freq(False)

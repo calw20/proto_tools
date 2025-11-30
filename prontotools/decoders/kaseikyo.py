@@ -52,6 +52,6 @@ class KaseikyoSequence(BurstPairSequence):
 
         return cls.encode(out_bits[::-1])
     
-    def decode_hex(self) -> tuple[str, str, str]:
+    def hex_decode(self) -> tuple[str, str, str]:
         cmd, address, vendor_code = self.protocol_decode()
         return hex(cmd), hex(address), hex(vendor_code)

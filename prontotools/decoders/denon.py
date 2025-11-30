@@ -2,7 +2,7 @@
 
 from typing import Any, Iterable, Optional
 from ..pronto import BurstPair, BurstPairSequence, ProntoCode
-from kaseikyo import KaseikyoSequence
+from .kaseikyo import KaseikyoSequence
 
 # Dennon Classic Protocol
 class DenonBitBurstPair(BurstPair):
@@ -89,12 +89,18 @@ if __name__ == "__main__":
     for code in codes:
         full_code_test = ProntoCode(code, Denon_KaseikyoSequence)
         #print(full_code_test.bps1.raw_code)
-        print(full_code_test.bps1.decode())
         cmd, addr, _ = full_code_test.bps1.protocol_decode()
-        print(Denon_KaseikyoSequence.protocol_encode(cmd, addr).decode())
+        denon_bsp = Denon_KaseikyoSequence.protocol_encode(cmd, addr)
+
+        print(full_code_test.bps1.decode())
+        print(denon_bsp.decode())
         print()
-        print(full_code_test.bps1.protocol_decode())
-        print(Denon_KaseikyoSequence.protocol_encode(cmd, addr).protocol_decode())
+        print(full_code_test.bps1.hex_decode())
+        print(denon_bsp.hex_decode())
+        print()
+        print(code)
+        print(full_code_test.encode())
+        print(ProntoCode(carrier_freq_mult=full_code_test.carrier_freq_mult, bps1=denon_bsp, bps2=denon_bsp).encode())
         print("--")
 
 
