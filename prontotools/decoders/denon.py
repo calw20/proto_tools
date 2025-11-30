@@ -39,7 +39,17 @@ class DenonSequence(BurstPairSequence):
 
         return pairs
 
-    
+    def decode(self) -> str:
+        out_str = super().decode()
+        return f"{out_str[:15]} {out_str[15:]}"
+
+    @property
+    def data(self) -> str:
+        return self.decode().split()[0]
+
+    @property
+    def data_lsb(self) -> str:
+        return self.decode().split()[1]
 
 if __name__ == "__main__":
     # Denon Power On Code
