@@ -1,8 +1,8 @@
-# Denon IR Protocol Decoder
+# Denon IR Protocol Decoders
 
 from typing import Any, Iterable, Optional
 from ..pronto import BurstPair, BurstPairSequence, ProntoCode
-
+from kaseikyo import KaseikyoSequence
 
 # Dennon Classic Protocol
 class DenonBitBurstPair(BurstPair):
@@ -60,55 +60,8 @@ class DenonSequence(BurstPairSequence):
         return self.decode().split()[1]
     
 # Denon Not Classic
-class Denon2BitBurstPair(BurstPair):
-    ONE_BURST  = (16, 50)
-    ZERO_BURST = (16, 16)
-    TOLERANCE  = 0.20
-
-class Denon2LeadBurstPair(BurstPair):
-    ONE_BURST  = (128, 66)
-    ZERO_BURST = (16, 385)
-    TOLERANCE  = 0.20
-    LEAD_BURST = True
-
-# This is implemented from https://github.dev/Arduino-IRremote/Arduino-IRremote
-class Denon2Sequence(BurstPairSequence):
-    BIT_BP      = Denon2BitBurstPair
-    LEAD_IN_BP  = Denon2LeadBurstPair
-    LEAD_OUT_BP = Denon2LeadBurstPair
+class Denon_KaseikyoSequence(KaseikyoSequence):
     KASEIKYO_VENDOR_ID_CODE = 0x3254
-
-    def protocol_decode(self, ret_hex: bool=False) -> tuple[int, int, int]:
-        cmd, address, vendor_code = int(0), int(0), int(0)
-
-        bits = self.decode()
-        
-        cmd         = int(bits[8:8 + 8], 2)
-        address     = int(bits[16:16 + 12], 2)
-        vendor_code = int(bits[8+8+12+4:8+8+12+4 + 16], 2)
-
-        if not ret_hex:
-            return cmd, address, vendor_code
-        else:
-            return hex(cmd), hex(address), hex(vendor_code)
-
-
-    @classmethod
-    def protocol_encode(cls, cmd, address, vendor_code: Optional[int] = None):
-        if vendor_code is None:
-            vendor_code = cls.KASEIKYO_VENDOR_ID_CODE
-
-        out_bits: str = ""
-
-        tVendorParity = int(f"{vendor_code ^ (vendor_code >> 8):0>8b}"[:8])
-        tVendorParity = int(f"{(tVendorParity ^ (tVendorParity >> 4)) & 0xF:0>8b}"[:8])
-        
-        out_bits += f"{vendor_code:0>16b}"[:16][::-1]
-        out_bits += f"{(address << 4) | tVendorParity:0>16b}"[:16][::-1]
-        out_bits += f"{cmd:0>8b}"[:8][::-1]
-        out_bits += f"{cmd ^ int(out_bits[2 * 8: 2 * 8 + 8], 2) ^ int(out_bits[3 * 8: 3 * 8 + 8], 2):0>8b}"[:8][::-1]
-
-        return cls.encode(out_bits[::-1])
 
 
 if __name__ == "__main__":
@@ -134,14 +87,14 @@ if __name__ == "__main__":
     ]
 
     for code in codes:
-        full_code_test = ProntoCode(code, Denon2Sequence)
+        full_code_test = ProntoCode(code, Denon_KaseikyoSequence)
         #print(full_code_test.bps1.raw_code)
         print(full_code_test.bps1.decode())
         cmd, addr, _ = full_code_test.bps1.protocol_decode()
-        print(Denon2Sequence.protocol_encode(cmd, addr).decode())
+        print(Denon_KaseikyoSequence.protocol_encode(cmd, addr).decode())
         print()
-        print(full_code_test.bps1.protocol_decode(True))
-        print(Denon2Sequence.protocol_encode(cmd, addr).protocol_decode(True))
+        print(full_code_test.bps1.protocol_decode())
+        print(Denon_KaseikyoSequence.protocol_encode(cmd, addr).protocol_decode())
         print("--")
 
 
