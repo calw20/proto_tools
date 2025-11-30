@@ -1,0 +1,39 @@
+### Denon Uses Kaseikyo Protol
+
+# Vol Down
+010001100001011100010001010000000011001001010100
+
+# Vol Up
+010101100001011100000001010000000011001001010100
+
+# Standby
+011100010000000000110001010000000011001001010100
+
+# Power On
+011000010000000000100001010000000011001001010100
+
+# Vol Up Held (Vol Up)
+010101100001011100000001010000000011001001010100
+
+# Down Down Held (Vol Down)
+010001100001011100010001010000000011001001010100 # 0x46 17  11 40  32 54
+
+
+01000110 00010111  000100010100 0000  00110010 01010100
+
+
+8      # Cmd Parity Bits
+8      # Cmd Bits
+12     # Address Bits
+4      # Parity Bits
+16     # Vendor Code
+
+#   aCommand ^ tSendValue.UBytes[2] ^ tSendValue.UBytes[3]; // Parity   aCommand   (aAddress << KASEIKYO_VENDOR_ID_PARITY_BITS) | tVendorParity; // set low nibble to parity            Vendor Code
+# 0x46                                                                  17         114 0                                                                                                32 54
+
+
+# Denon Vendor Code
+0x32 54 -> 0p
+
+# 
+0x46 17 11 40 32 54 # Down Vol
