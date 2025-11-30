@@ -4,13 +4,39 @@
     // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
-        
+         {
+            "name": "Auto Debug",
+            "type": "auto-debug",
+            "request": "launch",
+            "map": {
+                "**/proto-tools/*.py": "Python Debugger: ProntoTools Module",
+                "**/decoders/*.py": "Python Debugger: Decoder Module",
+                "*.py": "Python Debugger: Current File",
+            }
+        },
         {
             "name": "Python Debugger: Current File",
             "type": "debugpy",
             "request": "launch",
             "program": "${file}",
-            "console": "integratedTerminal"
-        }
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "Python Debugger: Decoder Module",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "prontotools.decoders.${fileBasenameNoExtension}",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "Python Debugger: ProntoTools Module",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "prontotools.${fileBasenameNoExtension}",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}"
+        },
     ]
 }

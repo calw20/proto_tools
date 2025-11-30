@@ -32,80 +32,6 @@ def chunk_code(code: str | Iterable[str] | Iterable[int] | Iterable[BurstPair]) 
     return tuple(chunked_code)
 
 
-class ProntoCode:
-    def __init__(self, code: str | Iterable[str] | Iterable[int]) -> None:
-        self.__raw_code: tuple[int, ...] = chunk_code(code)
-        assert len(self.__raw_code) >= 4 and len(self.__raw_code) % 2 == 0, "Code must be longer then the preamble and a multiple of 2!"
-
-        self.__preamble = Preamble(self.__raw_code[:4])
-
-        pre_offset  = len(self.__preamble) 
-        bps1_offset = pre_offset + self.__preamble.bps1_len * 2
-        bps2_offset = bps1_offset + self.__preamble.bps2_len * 2
-
-        self.__bps1 = BurstPairSequence(self.__raw_code[pre_offset:bps1_offset])
-        self.__bps2 = BurstPairSequence(self.__raw_code[bps1_offset:bps2_offset])
-
-        assert len(self.__preamble) + len(self.__bps1)*2 + len(self.__bps2)*2 == len(self.__raw_code), f"Must have same shape!! {len(self.__preamble)} + {len(self.__bps1)}*2 + {len(self.__bps2)}*2 != {len(self.__raw_code)}"
-
-    def __getitem__(self, index) -> int:
-        return self.__raw_code[index]
-    
-    def __str__(self) -> str:
-        out_str = ""
-        
-        for c in self.__raw_code:
-            out_str += f"{c:#06x} "
-
-        return out_str[:-1]
-    
-    def __repr__(self) -> str:
-        out_str = ""
-
-        out_str +=  "ProntoCode("
-        out_str += f"Preamble={self.preamble.__repr__()}"
-        out_str += f", BurstPairSequence_1={self.bps1.__repr__()}"
-        out_str += f", BurstPairSequence_2={self.bps2.__repr__()}"
-        out_str += f", raw=[{self.__str__()}]"
-        out_str += f")"
-
-        return out_str
-    
-    @property
-    def raw_code(self) -> tuple[int, ...]:
-        return self.__raw_code
-    
-    # Preamble & Data
-    @property
-    def preamble(self) -> Preamble:
-        return self.__preamble
-
-    @property
-    def bps1(self) -> BurstPairSequence:
-        return self.__bps1
-
-    @property
-    def bps2(self) -> BurstPairSequence:
-        return self.__bps2
-
-
-    # Preamble Data
-    @property
-    def carrier_freq(self) -> int:
-        return self.preamble.calc_carrier_freq(False)
-    
-    @property
-    def carrier_freq_khz(self) -> int:
-        return self.preamble.calc_carrier_freq(True)
-    
-    @property
-    def bps1_len(self) -> int:
-        return self.preamble.bps1_len
-    
-    @property
-    def bps2_len(self) -> int:
-        return self.preamble.bps2_len
-
 class Preamble:
     def __init__(self, code: str | Iterable[str] | Iterable[int]) -> None:
         self.__raw_code: tuple[int, int, int, int] = chunk_code(code) # pyright: ignore[reportAttributeAccessIssue]
@@ -192,7 +118,7 @@ class BurstPair:
                  on: Optional[int] = None, off: Optional[int] = None,
                  one_burst: Optional[tuple[int, int]] = None,
                  zero_burst: Optional[tuple[int, int]] = None,
-                 lead_burst: bool = False, tolerance: Optional[float] = None 
+                 lead_burst: Optional[bool] = None, tolerance: Optional[float] = None 
                  ) -> None:
 
         if code is not None:
@@ -208,18 +134,32 @@ class BurstPair:
         self.__one_burst  = one_burst if one_burst else self.ONE_BURST
         self.__zero_burst = zero_burst if zero_burst else self.ZERO_BURST
 
-    def decode(self) -> Literal[0, 1] | None:
-        if isclose(self.on_time, self.__one_burst[0], rel_tol=self.tolerance) \
-            and isclose(self.off_time, self.__one_burst[1], rel_tol=self.tolerance):
-            return 1
+    @staticmethod
+    def isclose(ir_time, burst_time: float | Iterable[float], tolerance: float) -> bool:
+        if isinstance(burst_time, Iterable):
+            on_one = [isclose(ir_time, x, rel_tol=tolerance) for x in burst_time]
+            on_one = any(on_one) 
+        else:
+            on_one = isclose(ir_time, burst_time, rel_tol=tolerance)
         
-        elif isclose(self.on_time, self.__zero_burst[0], rel_tol=self.tolerance) \
-            and isclose(self.off_time, self.__zero_burst[1], rel_tol=self.tolerance):
-            return 0
+        return False
 
+    def decode(self) -> Literal[0, 1] | None:
+        on_one   = self.isclose(self.on_time,  self.__one_burst[0],  self.tolerance)
+        off_one  = self.isclose(self.off_time, self.__one_burst[1],  self.tolerance)
+        on_zero  = self.isclose(self.on_time,  self.__zero_burst[0], self.tolerance)
+        off_zero = self.isclose(self.off_time, self.__zero_burst[1], self.tolerance)
+
+        if on_one and off_one:
+            return 1
+        elif on_zero and off_zero:
+            return 0
         else:
             return None
     
+    def skip_bit(self) -> bool:
+        return self.lead_time
+
     @classmethod
     def encode(cls, bit: Literal[0, 1]):
         return cls(cls.ONE_BURST if bit else cls.ZERO_BURST)
@@ -269,42 +209,57 @@ class BurstPair:
 
 class BurstPairSequence:
     BIT_BP: Type[BurstPair] = BurstPair
+    # TODO Make these accept iterables
     LEAD_IN_BP:  Optional[Type[BurstPair]] = None
     LEAD_OUT_BP: Optional[Type[BurstPair]] = None
+
+    @classmethod
+    def pair_loader(cls, raw_code) -> list[BurstPair]:
+        pairs: list[BurstPair] = []
+        
+        for i in range(0, len(raw_code), 2):
+            if i == 0 and cls.LEAD_IN_BP is not None:
+                pair = cls.LEAD_IN_BP(
+                            on  = raw_code[i], 
+                            off = raw_code[i+1]
+                        )
+            else:
+                pair = cls.BIT_BP(
+                            on  = raw_code[i], 
+                            off = raw_code[i+1]
+                        )
+            
+            pairs.append(pair)
+
+
+        if cls.LEAD_OUT_BP is not None:
+           pairs[-1] = cls.LEAD_OUT_BP(
+                            on  = raw_code[-2], 
+                            off = raw_code[-1]
+                        )
+        
+        return pairs
+
 
     def __init__(self, code: str | Iterable[str] | Iterable[int] | Iterable[BurstPair]) -> None:
         self.__raw_code: tuple[int, ...] = chunk_code(code)
         assert len(self.__raw_code) % 2 == 0, "Must have an even number of Bytes!"
 
         self.__pairs: list[BurstPair] = []
-        for i in range(0, len(self.__raw_code), 2):
-            if i == 0 and self.LEAD_IN_BP is not None:
-                pair = self.LEAD_IN_BP(
-                            on=self.__raw_code[i], 
-                            off=self.__raw_code[i+1]
-                        )
-            else:
-                pair = self.BIT_BP(
-                            on=self.__raw_code[i], 
-                            off=self.__raw_code[i+1]
-                        )
-            
-            self.__pairs.append(pair)
 
-        if self.LEAD_OUT_BP is not None:
-            self.__pairs[-1] = self.LEAD_OUT_BP(
-                            on=self.__raw_code[-2], 
-                            off=self.__raw_code[-1]
-                        )
+        if len(self.__raw_code) <= 0: 
+            return
+
+        self.__pairs = self.pair_loader(self.__raw_code)
 
     def decode(self) -> str:
         out_str = ""
         
         for p in self.pairs:
-            if not p.lead_time: # Ignore lead in/out bursts
+            if not p.skip_bit(): # Ignore lead in/out bursts
                 out_str += f"{p.decode()}"
 
-        return out_str
+        return out_str[::-1]
 
     def protocol_decode(self) -> Any:
         raise NotImplementedError
@@ -324,20 +279,22 @@ class BurstPairSequence:
                 assert c == 0 or c == 1, "Iterable[int] can only contain 0 or 1"
                 data_in.append(c) # pyright: ignore[reportArgumentType]
 
-        # Build the list
-        if cls.LEAD_IN_BP is not None:
-            data.append(cls.LEAD_IN_BP.encode(1))
-        
+        # Build the list (its reversed)
+        if cls.LEAD_OUT_BP is not None:
+            data.append(cls.LEAD_OUT_BP.encode(0))
+
         for bit in data_in:
             data.append(cls.BIT_BP.encode(bit))
 
-        if cls.LEAD_OUT_BP is not None:
-            data.append(cls.LEAD_OUT_BP.encode(0))
+        if cls.LEAD_IN_BP is not None:
+            data.append(cls.LEAD_IN_BP.encode(1))
+        
+        data = data[::-1]
 
         return cls(data)
 
     @classmethod
-    def protocol_encode(self, data_in: Any):
+    def protocol_encode(cls, data_in: Any):
         raise NotImplementedError
 
     def __getitem__(self, index) -> int:
@@ -378,7 +335,87 @@ class BurstPairSequence:
     @property
     def pairs(self) -> tuple[BurstPair, ...]:
         return tuple(self.__pairs)
+
+class ProntoCode:
+    BP_SEQ: Type[BurstPairSequence] = BurstPairSequence
+    def __init__(self, code: str | Iterable[str] | Iterable[int],
+                 bp_sequence: Optional[Type[BurstPairSequence]] = None
+                 ) -> None:
+        self.__raw_code: tuple[int, ...] = chunk_code(code)
+        assert len(self.__raw_code) >= 4 and len(self.__raw_code) % 2 == 0, "Code must be longer then the preamble and a multiple of 2!"
+
+        self.__bp_seq = bp_sequence if bp_sequence else self.BP_SEQ
+
+        self.__preamble = Preamble(self.__raw_code[:4])
+
+        pre_offset  = len(self.__preamble) 
+        bps1_offset = pre_offset + self.__preamble.bps1_len * 2
+        bps2_offset = bps1_offset + self.__preamble.bps2_len * 2
+
+        self.__bps1 = self.__bp_seq(self.__raw_code[pre_offset:bps1_offset])
+        self.__bps2 = self.__bp_seq(self.__raw_code[bps1_offset:bps2_offset])
+
+        assert len(self.__preamble) + len(self.__bps1)*2 + len(self.__bps2)*2 == len(self.__raw_code), f"Must have same shape!! {len(self.__preamble)} + {len(self.__bps1)}*2 + {len(self.__bps2)}*2 != {len(self.__raw_code)}"
+
+    def __getitem__(self, index) -> int:
+        return self.__raw_code[index]
     
+    def __str__(self) -> str:
+        out_str = ""
+        
+        for c in self.__raw_code:
+            out_str += f"{c:#06x} "
+
+        return out_str[:-1]
+    
+    def __repr__(self) -> str:
+        out_str = ""
+
+        out_str +=  "ProntoCode("
+        out_str += f"Preamble={self.preamble.__repr__()}"
+        out_str += f", BurstPairSequence_1={self.bps1.__repr__()}"
+        out_str += f", BurstPairSequence_2={self.bps2.__repr__()}"
+        out_str += f", raw=[{self.__str__()}]"
+        out_str += f")"
+
+        return out_str
+    
+    @property
+    def raw_code(self) -> tuple[int, ...]:
+        return self.__raw_code
+    
+    # Preamble & Data
+    @property
+    def preamble(self) -> Preamble:
+        return self.__preamble
+
+    @property
+    def bps1(self) -> BurstPairSequence:
+        return self.__bps1
+
+    @property
+    def bps2(self) -> BurstPairSequence:
+        return self.__bps2
+
+
+    # Preamble Data
+    @property
+    def carrier_freq(self) -> int:
+        return self.preamble.calc_carrier_freq(False)
+    
+    @property
+    def carrier_freq_khz(self) -> int:
+        return self.preamble.calc_carrier_freq(True)
+    
+    @property
+    def bps1_len(self) -> int:
+        return self.preamble.bps1_len
+    
+    @property
+    def bps2_len(self) -> int:
+        return self.preamble.bps2_len
+
+
 
 if __name__ == "__main__":
     # Sony Power On Code
