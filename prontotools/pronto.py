@@ -116,7 +116,7 @@ class BurstPair:
     def __init__(self, 
                  code: Optional[str | Iterable[str] | Iterable[int]] = None, *, 
                  on: Optional[int] = None, off: Optional[int] = None,
-                 one_burst: Optional[tuple[int, int]] = None,
+                 one_burst:  Optional[tuple[int, int]] = None,
                  zero_burst: Optional[tuple[int, int]] = None,
                  lead_burst: Optional[bool] = None, tolerance: Optional[float] = None 
                  ) -> None:
@@ -135,20 +135,24 @@ class BurstPair:
         self.__zero_burst = zero_burst if zero_burst else self.ZERO_BURST
 
     @staticmethod
-    def isclose(ir_time, burst_time: float | Iterable[float], tolerance: float) -> bool:
+    def isclose(ir_time: float, burst_time: float | Iterable[float], tolerance: float) -> bool:
         if isinstance(burst_time, Iterable):
-            on_one = [isclose(ir_time, x, rel_tol=tolerance) for x in burst_time]
-            on_one = any(on_one) 
+            p_close = [isclose(ir_time, x, rel_tol=tolerance) for x in burst_time]
+            p_close = any(p_close) 
         else:
-            on_one = isclose(ir_time, burst_time, rel_tol=tolerance)
+            p_close = isclose(ir_time, burst_time, rel_tol=tolerance)
         
-        return False
-
-    def decode(self) -> Literal[0, 1] | None:
-        on_one   = self.isclose(self.on_time,  self.__one_burst[0],  self.tolerance)
-        off_one  = self.isclose(self.off_time, self.__one_burst[1],  self.tolerance)
-        on_zero  = self.isclose(self.on_time,  self.__zero_burst[0], self.tolerance)
-        off_zero = self.isclose(self.off_time, self.__zero_burst[1], self.tolerance)
+        return p_close
+    
+    @staticmethod
+    def __decode(ir_time: tuple[float, float], 
+                 one_burst : tuple[float | Iterable[float], float | Iterable[float]], 
+                 zero_burst: tuple[float | Iterable[float], float | Iterable[float]], 
+                 tolerance: float) -> Literal[0, 1] | None:
+        on_one   = BurstPair.isclose(ir_time[0], one_burst[0],  tolerance)
+        off_one  = BurstPair.isclose(ir_time[1], one_burst[1],  tolerance)
+        on_zero  = BurstPair.isclose(ir_time[0], zero_burst[0], tolerance)
+        off_zero = BurstPair.isclose(ir_time[1], zero_burst[1], tolerance)
 
         if on_one and off_one:
             return 1
@@ -156,6 +160,14 @@ class BurstPair:
             return 0
         else:
             return None
+
+    @classmethod
+    def default_decode(cls, raw_code) -> Literal[0, 1] | None:
+        return cls.__decode(raw_code, cls.ONE_BURST, cls.ZERO_BURST, cls.TOLERANCE)    
+
+    def decode(self) -> Literal[0, 1] | None:
+        return self.__decode(self.raw_code, self.__one_burst,
+                             self.__zero_burst, self.tolerance)
     
     def skip_bit(self) -> bool:
         return self.lead_time

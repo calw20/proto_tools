@@ -14,27 +14,32 @@ class DenonLeadBurstPair(BurstPair):
 
 class DenonSequence(BurstPairSequence):
     BIT_BP      = DenonBitBurstPair
-    LEAD_IN_BP  = None #DenonLeadBurstPair
+    LEAD_IN_BP  = DenonLeadBurstPair
     LEAD_OUT_BP = None #DenonLeadBurstPair
     
     @classmethod
     def pair_loader(cls, raw_code) -> list[BurstPair]:
+        assert cls.LEAD_IN_BP # This is to make pylint happy
+
         pairs: list[BurstPair] = []
         
         for i in range(0, len(raw_code), 2):
-            bp = cls.BIT_BP
-            
-            if 
-
-            pair = bp(
+            pair = cls.BIT_BP(
                         on  = raw_code[i], 
                         off = raw_code[i+1]
                     )
             
+            if pair.decode() is None:
+                pair = cls.LEAD_IN_BP(
+                        on  = raw_code[i], 
+                        off = raw_code[i+1]
+                )
+            
             pairs.append(pair)
 
-        
         return pairs
+
+    
 
 if __name__ == "__main__":
     # Denon Power On Code
