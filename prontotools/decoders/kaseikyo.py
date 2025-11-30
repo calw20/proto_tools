@@ -34,7 +34,9 @@ class KaseikyoSequence(BurstPairSequence):
         return cmd, address, vendor_code
 
     @classmethod
-    def protocol_encode(cls, cmd, address, vendor_code: Optional[int] = None):
+    def protocol_encode(cls, cmd, address, vendor_code: Optional[int] = None): # pyright: ignore[reportIncompatibleMethodOverride]
+        KASEIKYO_VENDOR_BIT_COUNT = 4
+
         if vendor_code is None:
             vendor_code = cls.KASEIKYO_VENDOR_ID_CODE
 
@@ -44,7 +46,7 @@ class KaseikyoSequence(BurstPairSequence):
         tVendorParity = int(f"{(tVendorParity ^ (tVendorParity >> 4)) & 0xF:0>8b}"[:8])
         
         out_bits += f"{vendor_code:0>16b}"[:16][::-1]
-        out_bits += f"{(address << 4) | tVendorParity:0>16b}"[:16][::-1]
+        out_bits += f"{(address << KASEIKYO_VENDOR_BIT_COUNT) | tVendorParity:0>16b}"[:16][::-1]
         out_bits += f"{cmd:0>8b}"[:8][::-1]
         out_bits += f"{cmd ^ int(out_bits[2 * 8: 2 * 8 + 8], 2) ^ int(out_bits[3 * 8: 3 * 8 + 8], 2):0>8b}"[:8][::-1]
 
