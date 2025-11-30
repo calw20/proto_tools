@@ -16,8 +16,8 @@ class DenonLeadBurstPair(BurstPair):
 
 class DenonSequence(BurstPairSequence):
     BIT_BP      = DenonBitBurstPair
-    LEAD_IN_BP  = DenonLeadBurstPair
-    LEAD_OUT_BP = None #DenonLeadBurstPair
+    LEAD_IN_BP  = DenonLeadBurstPair # Only the one type of spacer
+    LEAD_OUT_BP = None
     
     @classmethod
     def pair_loader(cls, raw_code) -> list[BurstPair]:
@@ -59,10 +59,21 @@ class DenonSequence(BurstPairSequence):
     def data_lsb(self) -> str:
         return self.decode().split()[1]
     
+
+
 # Denon Not Classic
 class Denon_KaseikyoSequence(KaseikyoSequence):
     KASEIKYO_VENDOR_ID_CODE = 0x3254
 
+class Denon_KaseikyoPronto(ProntoCode):
+    BP_SEQ = Denon_KaseikyoSequence
+    CARRIER_FREQ_MULT = 109
+
+    @classmethod
+    def protocol_encode(cls, cmd: int, address: int):
+        bps1 = cls.BP_SEQ.protocol_encode(cmd, address) # Only seems to use the first burst pair
+
+        return cls(bps1=bps1)
 
 if __name__ == "__main__":
     # Denon Power On Code
@@ -98,9 +109,17 @@ if __name__ == "__main__":
         print(full_code_test.bps1.hex_decode())
         print(denon_bsp.hex_decode())
         print()
-        print(code)
-        print(full_code_test.encode())
-        print(ProntoCode(carrier_freq_mult=full_code_test.carrier_freq_mult, bps1=denon_bsp, bps2=denon_bsp).encode())
+        x = code
+        y = full_code_test.pronto()
+        z = Denon_KaseikyoPronto.protocol_encode(cmd, addr).pronto()
+        aa = Denon_KaseikyoPronto(z)
+        bb = Denon_KaseikyoPronto(aa.pronto())
+
+        print(x)
+        print(y)
+        print(z)
+
+        print(aa.pronto(), "\n\n", bb.pronto())
         print("--")
 
 

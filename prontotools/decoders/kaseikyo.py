@@ -42,13 +42,13 @@ class KaseikyoSequence(BurstPairSequence):
 
         out_bits: str = ""
 
-        tVendorParity = int(f"{vendor_code ^ (vendor_code >> 8):0>8b}"[:8])
-        tVendorParity = int(f"{(tVendorParity ^ (tVendorParity >> 4)) & 0xF:0>8b}"[:8])
+        tVendorParity = int(f"{vendor_code ^ (vendor_code >> 8):0>8b}", 2)
+        tVendorParity = int(f"{(tVendorParity ^ (tVendorParity >> 4)) & 0xF:0>8b}", 2)
         
-        out_bits += f"{vendor_code:0>16b}"[:16][::-1]
-        out_bits += f"{(address << KASEIKYO_VENDOR_BIT_COUNT) | tVendorParity:0>16b}"[:16][::-1]
-        out_bits += f"{cmd:0>8b}"[:8][::-1]
-        out_bits += f"{cmd ^ int(out_bits[2 * 8: 2 * 8 + 8], 2) ^ int(out_bits[3 * 8: 3 * 8 + 8], 2):0>8b}"[:8][::-1]
+        out_bits += f"{vendor_code:0>16b}"[::-1]
+        out_bits += f"{(address << KASEIKYO_VENDOR_BIT_COUNT) | tVendorParity:0>16b}"[::-1]
+        out_bits += f"{cmd:0>8b}"[::-1]
+        out_bits += f"{cmd ^ int(out_bits[2 * 8: 2 * 8 + 8], 2) ^ int(out_bits[3 * 8: 3 * 8 + 8], 2):0>8b}"
 
         return cls.encode(out_bits[::-1])
     

@@ -2,7 +2,7 @@
 # Based on; https://www.remotecentral.com/features/irdisp1.htm
 
 from collections.abc import Iterable
-from typing import Any, Literal, Optional, Type
+from typing import Literal, Optional, Type
 
 from math import isclose
 
@@ -58,15 +58,15 @@ class Preamble:
             print(f"Abnormal Code: Preamble starts with {self.start_word:#06x}")
 
     @staticmethod
-    def calc_carrier_freq_mult(carrier_freq: float) -> int:
-        freq_mult = carrier_freq / .241246
-        freq_mult *= 1000000
+    def calc_carrier_freq_mult(carrier_freq: int) -> int:
+        freq_mult = 1_000_000 / carrier_freq
+        freq_mult /= .241246
 
         return int(freq_mult)
     
     @staticmethod
     def carrier_freq_from_mult(carrier_freq_multiple: int, in_khz: bool = False) -> int: # Hz
-        carrier_freq = 1000000 / (carrier_freq_multiple * .241246)
+        carrier_freq = 1_000_000 / (carrier_freq_multiple * .241246)
         
         if in_khz:
             carrier_freq /= 1_000
@@ -301,7 +301,7 @@ class BurstPairSequence:
 
         return out_str[::-1]
 
-    def protocol_decode(self) -> Any:
+    def protocol_decode(self) -> ...:
         raise NotImplementedError
 
     @classmethod
@@ -334,7 +334,7 @@ class BurstPairSequence:
         return cls(data)
 
     @classmethod
-    def protocol_encode(cls, data_in: Any):
+    def protocol_encode(cls, *args, **kwargs):
         raise NotImplementedError
 
     def __getitem__(self, index) -> int:
@@ -379,6 +379,8 @@ class BurstPairSequence:
 # TODO Refactor to allow encoding
 class ProntoCode:
     BP_SEQ: Type[BurstPairSequence] = BurstPairSequence
+    CARRIER_FREQ_MULT: Optional[int] = None
+
     def __init__(self, code: str | Iterable[str] | Iterable[int] | None = None,
                  bp_sequence: Optional[Type[BurstPairSequence]] = None, *,
                  
@@ -404,8 +406,14 @@ class ProntoCode:
 
             assert len(self.__preamble) + len(self.__bps1)*2 + len(self.__bps2)*2 == len(self.__raw_code), f"Must have same shape!! {len(self.__preamble)} + {len(self.__bps1)}*2 + {len(self.__bps2)}*2 != {len(self.__raw_code)}"
         
-        elif carrier_freq_mult is not None \
-            and bps1 is not None and bps2 is not None:
+        elif carrier_freq_mult or bps1 or bps2:
+            carrier_freq_mult = carrier_freq_mult if carrier_freq_mult else self.CARRIER_FREQ_MULT
+
+            if carrier_freq_mult is None:
+                raise ValueError("Missing Carrier Freq")
+
+            bps1 = bps1 if bps1 else self.__bp_seq([])
+            bps2 = bps2 if bps2 else self.__bp_seq([])
             
             self.__preamble = Preamble(
                 carrier_freq_mult = carrier_freq_mult,
@@ -423,11 +431,16 @@ class ProntoCode:
             self.__raw_code = self.__preamble.raw_code + \
                                 self.bps1.raw_code + self.bps2.raw_code
 
-    def encode(self) -> str:
+    @classmethod
+    def protocol_encode(cls, *args, **kwargs):
+        raise NotImplementedError
+     
+
+    def pronto(self) -> str:
         out_str = ""
 
         for c in self.raw_code:
-            out_str += f"{c:0<4X} "
+            out_str += f"{c:0<4X}"[2:2 + 2] + f"{c:0<4X}"[:2] + " "
 
         return out_str[:-1]
 
