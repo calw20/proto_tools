@@ -97,29 +97,38 @@ if __name__ == "__main__":
         "0000 006D 0032 0000 0080 0042 0010 0010 000F 0011 0010 0031 0010 0010 0010 0031 0010 0010 0010 0031 0010 0010 000F 0011 0010 0031 0010 0010 000F 0011 0010 0031 000F 0032 000F 0011 000F 0011 000F 0011 000F 0011 0010 0010 000F 0011 000F 0011 0010 0010 000F 0032 0010 0010 000F 0032 000F 0011 0010 0010 0010 0010 000F 0011 000F 0032 0010 0010 0010 0011 000F 0011 000F 0011 000F 0011 000F 0011 0010 0010 000F 0011 000F 0011 000F 0011 000F 0032 000F 0011 0010 0010 000F 0011 0010 0010 000F 0032 0010 0031 000F 0011 0010 0181",    
     ]
 
-    for code in codes:
+    for code in codes[-1:]:
         full_code_test = ProntoCode(code, Denon_KaseikyoSequence)
         #print(full_code_test.bps1.raw_code)
         cmd, addr, _ = full_code_test.bps1.protocol_decode()
         denon_bsp = Denon_KaseikyoSequence.protocol_encode(cmd, addr)
 
+        # Match
         print(full_code_test.bps1.decode())
         print(denon_bsp.decode())
+        
+        #Match
         print()
         print(full_code_test.bps1.hex_decode())
         print(denon_bsp.hex_decode())
+        
+
         print()
         x = code
         y = full_code_test.pronto()
+        
+        # TODO Workout why 00F0 and 000F are present
+        print(x)
+        print(y)
+
+
         z = Denon_KaseikyoPronto.protocol_encode(cmd, addr).pronto()
         aa = Denon_KaseikyoPronto(z)
         bb = Denon_KaseikyoPronto(aa.pronto())
-
-        print(x)
-        print(y)
         print(z)
 
         print(aa.pronto(), "\n\n", bb.pronto())
+        print(bb.bps1.decode())
         print("--")
 
 

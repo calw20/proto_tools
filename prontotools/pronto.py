@@ -440,7 +440,7 @@ class ProntoCode:
         out_str = ""
 
         for c in self.raw_code:
-            out_str += f"{c:0<4X}"[2:2 + 2] + f"{c:0<4X}"[:2] + " "
+            out_str += f"{c:0>4X}" + " "#[2:2 + 2] + f"{c:0>4X}"[:2] + " "
 
         return out_str[:-1]
 
